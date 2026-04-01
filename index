@@ -1,0 +1,186 @@
+import React, { useState, useEffect } from 'react';
+import { createClient } from '@supabase/supabase-js';
+import { 
+  Plus, Trash2, Package, AlertTriangle, 
+  ChevronRight, Minus, LayoutGrid, Tags 
+} from 'lucide-react';
+
+// Configuração do Supabase
+const supabase = createClient('SUA_URL_DO_SUPABASE', 'SUA_ANON_KEY');
+
+export default function StockManager() {
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [newProd, setNewProd] = useState({ nome: '', categoria_id: '', estoque_maximo: 100 });
+  const [newCat, setNewCat] = useState('');
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  async function fetchData() {
+    const { data: catData } = await supabase.from('categorias').select('*');
+    const { data: prodData } = await supabase.from('produtos').select('*, categorias(nome)');
+    setCategories(catData || []);
+    setProducts(prodData || []);
+  }
+
+  const updateStock = async (id, current, change, max) => {
+    const newValue = Math.max(0, Math.min(current + change, max));
+    await supabase.from('produtos').update({ estoque_atual: newValue }).eq('id', id);
+    fetchData();
+  };
+
+  const deleteProduct = async (id) => {
+    await supabase.from('produtos').delete().eq('id', id);
+    fetchData();
+  };
+
+  const addCategory = async () => {
+    if (!newCat) return;
+    await supabase.from('categorias').insert([{ nome: newCat }]);
+    setNewCat('');
+    fetchData();
+  };
+
+  // Lógica de Cores da Barra
+  const getStatusColor = (percent) => {
+    if (percent > 50) return 'bg-emerald-500';
+    if (percent > 30) return 'bg-amber-500';
+    return 'bg-red-500 animate-pulse';
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 p-8 font-sans">
+      <header className="max-w-6xl mx-auto mb-12">
+        <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">
+          StockMaster Pro
+        </h1>
+        <p className="text-slate-400 mt-2">Gestão de Inventário em Tempo Real</p>
+      </header>
+
+      <main className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        {/* Painel Lateral: Categorias */}
+        <section className="bg-slate-900/50 border border-slate-800 p-6 rounded-2xl backdrop-blur-md">
+          <div className="flex items-center gap-2 mb-6 text-blue-400">
+            <Tags size={20} />
+            <h2 className="font-semibold uppercase tracking-wider text-sm">Categorias</h2>
+          </div>
+          
+          <div className="flex gap-2 mb-6">
+            <input 
+              className="bg-slate-800 border-none rounded-lg p-2 flex-1 focus:ring-2 ring-blue-500 outline-none"
+              placeholder="Nova categoria..."
+              value={newCat}
+              onChange={(e) => setNewCat(e.target.value)}
+            />
+            <button onClick={addCategory} className="bg-blue-600 hover:bg-blue-500 p-2 rounded-lg transition-colors">
+              <Plus size={20} />
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            {categories.map(cat => (
+              <div key={cat.id} className="flex justify-between items-center bg-slate-800/40 p-3 rounded-xl border border-slate-700/50 group">
+                <span>{cat.nome}</span>
+                <button 
+                  onClick={async () => { await supabase.from('categorias').delete().eq('id', cat.id); fetchData(); }}
+                  className="text-slate-500 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Painel Central: Produtos e Estoque */}
+        <section className="lg:col-span-2 space-y-6">
+          {/* Adicionar Produto */}
+          <div className="bg-slate-900/50 border border-slate-800 p-6 rounded-2xl flex flex-wrap gap-4 items-end">
+             <div className="flex-1 min-w-[200px]">
+                <label className="block text-xs text-slate-400 mb-1">Nome do Produto</label>
+                <input 
+                  className="w-full bg-slate-800 rounded-lg p-2 outline-none"
+                  onChange={e => setNewProd({...newProd, nome: e.target.value})}
+                />
+             </div>
+             <div className="w-40">
+                <label className="block text-xs text-slate-400 mb-1">Categoria</label>
+                <select 
+                  className="w-full bg-slate-800 rounded-lg p-2 outline-none"
+                  onChange={e => setNewProd({...newProd, categoria_id: e.target.value})}
+                >
+                  <option value="">Selecionar</option>
+                  {categories.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                </select>
+             </div>
+             <button 
+               onClick={async () => { await supabase.from('produtos').insert([newProd]); fetchData(); }}
+               className="bg-emerald-600 hover:bg-emerald-500 px-6 py-2 rounded-lg font-medium transition-all"
+             >
+               Cadastrar
+             </button>
+          </div>
+
+          {/* Lista de Produtos */}
+          <div className="space-y-4">
+            {products.map(product => {
+              const percent = (product.estoque_atual / product.estoque_maximo) * 100;
+              return (
+                <div key={product.id} className="bg-slate-900 border border-slate-800 p-5 rounded-2xl hover:border-slate-700 transition-colors">
+                  <div className="flex justify-between items-start mb-4">
+                    <div>
+                      <h3 className="text-lg font-semibold">{product.nome}</h3>
+                      <span className="text-xs bg-slate-800 px-2 py-1 rounded text-slate-400 uppercase tracking-tighter">
+                        {product.categorias?.nome || 'Sem categoria'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="flex bg-slate-800 rounded-lg overflow-hidden border border-slate-700">
+                        <button 
+                          onClick={() => updateStock(product.id, product.estoque_atual, -1, product.estoque_maximo)}
+                          className="p-2 hover:bg-red-500/20 text-red-400 transition-colors"
+                        >
+                          <Minus size={18} />
+                        </button>
+                        <span className="px-4 py-2 font-mono border-x border-slate-700">
+                          {product.estoque_atual}
+                        </span>
+                        <button 
+                          onClick={() => updateStock(product.id, product.estoque_atual, 1, product.estoque_maximo)}
+                          className="p-2 hover:bg-emerald-500/20 text-emerald-400 transition-colors"
+                        >
+                          <Plus size={18} />
+                        </button>
+                      </div>
+                      <button onClick={() => deleteProduct(product.id)} className="text-slate-600 hover:text-red-500">
+                        <Trash2 size={20} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Barra de Progresso */}
+                  <div className="relative h-3 bg-slate-800 rounded-full overflow-hidden">
+                    <div 
+                      className={`absolute left-0 top-0 h-full transition-all duration-500 ${getStatusColor(percent)}`}
+                      style={{ width: `${percent}%` }}
+                    />
+                  </div>
+                  
+                  {percent <= 30 && (
+                    <div className="flex items-center gap-2 mt-2 text-red-400 text-xs font-bold animate-pulse">
+                      <AlertTriangle size={14} />
+                      ESTOQUE CRÍTICO: REABASTECER IMEDIATAMENTE
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
